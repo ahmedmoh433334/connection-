@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>DroidBridge Desktop</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+    .layout { display: grid; grid-template-columns: 240px 1fr; height: calc(100vh - 57px); }
+    aside { background: #fff; border-right: 1px solid #e2e8f0; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+    button.folder { text-align: left; padding: 8px 12px; border: 1px solid transparent; background: transparent; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    button.folder.active { background: #f0fdfa; color: #0f766e; border-color: #99f6e4; }
+    main { padding: 16px 20px; overflow: auto; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 16px; }
+    input[type="search"] { flex: 1; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; }
+    button.primary { background: #0f766e; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; cursor: pointer; }
+    .card.selected { outline: 2px solid #0f766e; }
+    .thumb { width: 100%; height: 120px; object-fit: cover; background: #f1f5f9; display: block; }
+    .meta { padding: 8px; font-size: 12px; }
+    .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>DroidBridge Desktop</strong>
+    <div id="device-label">Scanning USB ADB &amp; Wi-Fi LAN...</div>
+  </header>
+  <div class="layout">
+    <aside>
+      <button class="folder active" onclick="loadFolder('images', this)">WhatsApp Images</button>
+      <button class="folder" onclick="loadFolder('documents', this)">WhatsApp Documents</button>
+      <button class="folder" onclick="loadFolder('videos', this)">WhatsApp Videos</button>
+      <button class="folder" onclick="loadFolder('sent', this)">Sent Media</button>
+    </aside>
+    <main>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Filter by filename or extension..." oninput="renderGrid()" />
+        <button class="primary" onclick="transferSelected()">Copy Selected to PC</button>
+      </div>
+      <div id="grid" class="grid"></div>
+    </main>
+  </div>
+  <script>
+    let currentFiles = [];
+    let selectedPaths = new Set();
+
+    async function refreshStatus() {
+      const res = await fetch('/api/device/status');
+      const data = await res.json();
+      const dev = data.adb_devices[0];
+      document.getElementById('device-label').textContent = dev
+        ? dev.model + ' · ' + dev.link_speed_label
+        : 'Wi-Fi QR Ready: ' + data.wifi_pairing.ip;
+    }
+
+    async function loadFolder(folder, btn) {
+      document.querySelectorAll('button.folder').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const res = await fetch('/api/whatsapp/list?folder=' + folder);
+      const data = await res.json();
+      currentFiles = data.items || [];
+      selectedPaths.clear();
+      renderGrid();
+    }
+
+    function renderGrid() {
+      const q = document.getElementById('search').value.toLowerCase();
+      const filtered = currentFiles.filter(f => f.name.toLowerCase().includes(q));
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      for (const file of filtered.slice(0, 300)) {
+        const card = document.createElement('div');
+        card.className = 'card' + (selectedPaths.has(file.android_path) ? ' selected' : '');
+        card.onclick = () => {
+          if (selectedPaths.has(file.android_path)) selectedPaths.delete(file.android_path);
+          else selectedPaths.add(file.android_path);
+          card.classList.toggle('selected');
+        };
+        const isImg = ['jpg', 'jpeg', 'png', 'webp'].includes(file.ext);
+        const mediaHtml = isImg
+          ? '<img class="thumb" loading="lazy" src="/api/thumbnail?path=' + encodeURIComponent(file.android_path) + '" />'
+          : '<div class="thumb" style="display:flex;align-items:center;justify-content:center;font-weight:700;color:#475569">' + file.ext.toUpperCase() + '</div>';
+        card.innerHTML = mediaHtml + '<div class="meta"><div class="name">' + file.name + '</div><div>' + (file.size_bytes / 1024).toFixed(1) + ' KB</div></div>';
+        grid.appendChild(card);
+      }
+    }
+
+    async function transferSelected() {
+      const chosen = currentFiles.filter(f => selectedPaths.has(f.android_path));
+      if (!chosen.length) return;
+      await fetch('/api/transfers/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files: chosen, protocol: 'adb_usb', target_dir: '~/Downloads/DroidBridge' })
+      });
+    }
+
+    refreshStatus();
+    loadFolder('images');
+  </script>
+</body>
+</html>

@@ -73,7 +73,7 @@ class StorageService {
     return Isolate.run(() {
       final bytes = File(path).readAsBytesSync();
       final crc = Crc32().convert(bytes);
-      return crc.toRadixString(16).toUpperCase().padStart(8, '0');
+      return crc.toRadixString(16).toUpperCase().padLeft(8, '0');
     });
   }
 }

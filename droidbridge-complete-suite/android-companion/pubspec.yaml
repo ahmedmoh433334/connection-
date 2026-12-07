@@ -16,7 +16,7 @@ dependencies:
   flutter_image_compress: ^2.3.0
   nsd: 4.0.4
   crclib: ^3.0.0
-  wakelock_plus: ^1.2.8
+  wakelock_plus: 1.2.8
 
 dependency_overrides:
   nsd_android: 2.1.2

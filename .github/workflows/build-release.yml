@@ -46,7 +46,7 @@ jobs:
       - name: Create Android Gradle wrapper and compile release APK
         working-directory: droidbridge-complete-suite/android-companion
         run: |
-          flutter create --platforms=android --org com.droidbridge .
+          flutter create --platforms=android --project-name droidbridge_companion --org com.droidbridge .
           flutter pub get
           flutter build apk --release --split-per-abi
       - uses: actions/upload-artifact@v4

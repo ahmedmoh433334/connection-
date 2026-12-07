@@ -1,0 +1,56 @@
+name: Build DroidBridge Installers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PC dependencies and download ADB
+        working-directory: droidbridge-complete-suite/desktop-client
+        shell: cmd
+        run: |
+          pip install -r requirements.txt
+          powershell -Command "Invoke-WebRequest -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile 'platform-tools.zip'"
+          powershell -Command "Expand-Archive -Path 'platform-tools.zip' -DestinationPath '.' -Force"
+          del platform-tools.zip
+      - name: Compile standalone DroidBridge.exe
+        working-directory: droidbridge-complete-suite/desktop-client
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name "DroidBridge" --add-data "ui;ui" --add-data "platform-tools;platform-tools" main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidBridge-Windows-x64-EXE
+          path: droidbridge-complete-suite/desktop-client/dist/DroidBridge.exe
+          if-no-files-found: error
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.5"
+          channel: "stable"
+      - name: Create Android Gradle wrapper and compile release APK
+        working-directory: droidbridge-complete-suite/android-companion
+        run: |
+          flutter create --platforms=android --org com.droidbridge .
+          flutter pub get
+          flutter build apk --release --split-per-abi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidBridge-Android-APK
+          path: droidbridge-complete-suite/android-companion/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
